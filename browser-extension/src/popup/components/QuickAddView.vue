@@ -324,36 +324,7 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', handleClickOutsi
       </div>
     </section>
 
-    <!-- 2. 添加到（网站导航 | 网页收藏） -->
-    <section class="section-block">
-      <div class="label-row">
-        <span class="field-label">{{ t('addTo') }}</span>
-      </div>
-      <div class="segmented-track cols-2" role="tablist">
-        <button
-          type="button"
-          role="tab"
-          class="segmented-btn"
-          :class="{ active: targetType === 'website' }"
-          :aria-selected="targetType === 'website'"
-          @click="emit('change-target', 'website')"
-        >
-          {{ t('websiteNav') }}
-        </button>
-        <button
-          type="button"
-          role="tab"
-          class="segmented-btn"
-          :class="{ active: targetType === 'webpage' }"
-          :aria-selected="targetType === 'webpage'"
-          @click="emit('change-target', 'webpage')"
-        >
-          {{ t('webpageFav') }}
-        </button>
-      </div>
-    </section>
-
-    <!-- 3. 图标（自动获取；检测到重复时不提取任何图标） -->
+    <!-- 2. 图标（自动获取；检测到重复时不提取任何图标） -->
     <section class="icon-row" :class="{ 'is-muted': isDuplicate || awaitingDupCheck }">
       <div class="icon-meta">
         <div class="field-label">{{ t('iconLabel') }}</div>
@@ -386,7 +357,7 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', handleClickOutsi
       </div>
     </section>
 
-    <!-- 4. 标题 + 提取标题 | 域名前缀 | 域名 -->
+    <!-- 3. 标题 + 提取标题 | 域名前缀 | 域名 -->
     <section class="section-block">
       <div class="label-row">
         <label class="field-label" for="quick-title-input">{{ t('titleLabel') }}</label>
@@ -438,61 +409,93 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', handleClickOutsi
       <p v-if="titleError" class="inline-warn">{{ titleError }}</p>
     </section>
 
+    <div class="section-divider" aria-hidden="true" />
+
+    <!-- 4. 添加到（网站导航 | 网页收藏） -->
+    <section class="section-block">
+      <div class="label-row">
+        <span class="field-label">{{ t('addTo') }}</span>
+      </div>
+      <div class="segmented-track cols-2" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          class="segmented-btn"
+          :class="{ active: targetType === 'website' }"
+          :aria-selected="targetType === 'website'"
+          @click="emit('change-target', 'website')"
+        >
+          {{ t('websiteNav') }}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          class="segmented-btn"
+          :class="{ active: targetType === 'webpage' }"
+          :aria-selected="targetType === 'webpage'"
+          @click="emit('change-target', 'webpage')"
+        >
+          {{ t('webpageFav') }}
+        </button>
+      </div>
+    </section>
+
     <!-- 5. 分组（纯净分组选择，取消新建分组） -->
-    <section ref="dropdownRef" class="section-block group-section">
+    <section class="section-block group-section">
       <div class="label-row">
         <span class="field-label">{{ t('groupLabel') }}</span>
       </div>
 
       <div v-if="(loadingGroups || awaitingDupCheck) && groups.length === 0" class="skeleton-line field-skeleton" />
-      <button
-        v-else
-        type="button"
-        class="select-trigger"
-        :class="{ 'is-open': groupDropdownOpen }"
-        :disabled="controlsDisabled"
-        :aria-expanded="groupDropdownOpen"
-        @click="groupDropdownOpen = !groupDropdownOpen"
-      >
-        <span class="select-value">
-          {{ selectedGroup ? selectedGroup.title : t('noGroups') }}
-        </span>
-        <svg
-          class="select-chevron"
-          :class="{ rotated: groupDropdownOpen }"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.8"
-          stroke-linecap="round"
-          stroke-linejoin="round"
+      <div v-else ref="dropdownRef" class="group-select-wrap">
+        <button
+          type="button"
+          class="select-trigger"
+          :class="{ 'is-open': groupDropdownOpen }"
+          :disabled="controlsDisabled"
+          :aria-expanded="groupDropdownOpen"
+          @click="groupDropdownOpen = !groupDropdownOpen"
         >
-          <polyline points="6 9 12 15 18 9" />
-        </svg>
-      </button>
-
-      <div v-if="groupDropdownOpen && !controlsDisabled" class="group-dropdown" role="listbox">
-        <div class="group-list-scroll">
-          <button
-            v-for="g in groups"
-            :key="g.id"
-            type="button"
-            class="group-option"
-            :class="{ active: selectedGroup?.id === g.id }"
-            role="option"
-            :aria-selected="selectedGroup?.id === g.id"
-            @click="pickGroup(g.id)"
+          <span class="select-value">
+            {{ selectedGroup ? selectedGroup.title : t('noGroups') }}
+          </span>
+          <svg
+            class="select-chevron"
+            :class="{ rotated: groupDropdownOpen }"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
           >
-            <span class="group-option-name">{{ g.title }}</span>
-            <span class="group-option-right">
-              <svg v-if="g.isPrivate" class="lock-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
-                <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-              </svg>
-              <span class="group-option-count tabular">{{ g.items.length }}</span>
-            </span>
-          </button>
-          <div v-if="groups.length === 0" class="group-empty">{{ t('noGroups') }}</div>
+            <polyline points="6 9 12 15 18 9" />
+          </svg>
+        </button>
+
+        <div v-if="groupDropdownOpen && !controlsDisabled" class="group-dropdown" role="listbox">
+          <div class="group-list-scroll">
+            <button
+              v-for="g in groups"
+              :key="g.id"
+              type="button"
+              class="group-option"
+              :class="{ active: selectedGroup?.id === g.id }"
+              role="option"
+              :aria-selected="selectedGroup?.id === g.id"
+              @click="pickGroup(g.id)"
+            >
+              <span class="group-option-name">{{ g.title }}</span>
+              <span class="group-option-right">
+                <svg v-if="g.isPrivate" class="lock-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+                  <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                </svg>
+                <span class="group-option-count tabular">{{ g.items.length }}</span>
+              </span>
+            </button>
+            <div v-if="groups.length === 0" class="group-empty">{{ t('noGroups') }}</div>
+          </div>
         </div>
       </div>
     </section>
@@ -549,6 +552,12 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', handleClickOutsi
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+
+.section-divider {
+  height: 1px;
+  background-color: var(--sp-border);
+  flex-shrink: 0;
 }
 
 .label-row {
@@ -731,7 +740,7 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', handleClickOutsi
 }
 
 /* 分组下拉（100% 复用主站 NSelect size="medium"） */
-.group-section {
+.group-select-wrap {
   position: relative;
 }
 
@@ -799,7 +808,7 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', handleClickOutsi
   position: absolute;
   left: 0;
   right: 0;
-  bottom: calc(100% + 4px);
+  bottom: calc(100% + 5px);
   z-index: 30;
   border-radius: var(--sp-ui-radius-sm);
   background-color: var(--sp-surface);

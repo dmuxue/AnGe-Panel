@@ -129,6 +129,24 @@ const existingDedupSet = computed(() => {
 
 const currentFolders = computed(() => snapshots.value[activeSource.value]?.folders || [])
 
+const displayFolders = computed(() => {
+  const rootLoose: MergedBookmarkFolder[] = []
+  const subfolders: MergedBookmarkFolder[] = []
+  for (const f of currentFolders.value) {
+    if (f.isRootLoose)
+      rootLoose.push(f)
+    else
+      subfolders.push(f)
+  }
+  return [...rootLoose, ...subfolders]
+})
+
+const subfolderList = computed(() => currentFolders.value.filter(f => !f.isRootLoose))
+const hasSubfolders = computed(() => subfolderList.value.length > 0)
+const allSubfoldersExpanded = computed(() =>
+  hasSubfolders.value && subfolderList.value.every(f => expandedFolderIds.value.has(f.id)),
+)
+
 const allSelectableIds = computed(() => {
   const ids: string[] = []
   for (const f of currentFolders.value) {
@@ -166,12 +184,11 @@ const selectedFolderPayload = computed(() => {
   return out
 })
 
-const syncPrimaryBtnLabel = computed(() => {
-  const params = { groups: selectedFolderPayload.value.length, items: selectedItemCount.value }
-  return activeTarget.value === 'webpage'
-    ? t('syncBtnWebpage', params)
-    : t('syncBtnWebsite', params)
-})
+const syncPrimaryBtnLabel = computed(() =>
+  activeTarget.value === 'webpage'
+    ? t('syncBtnWebpage')
+    : t('syncBtnWebsite'),
+)
 
 function folderSelectableItems(folder: MergedBookmarkFolder) {
   return folder.items.filter(it => !it.isDuplicate)
@@ -211,23 +228,19 @@ function rootLooseTitle(key: BookmarkSourceKey): string {
 }
 
 function selectAllDefaultForCurrentSource(preserveExpanded = false) {
-  // 默认全选当前来源全部非重复记录；按需保留已展开目录或默认展开首组方便逐条核对
+  // 默认全选当前来源全部非重复记录；子目录默认不展开，仅在切换目标/去重方式时保留用户已展开项
   selectedItemIds.value = new Set(allSelectableIds.value)
   if (preserveExpanded && expandedFolderIds.value.size > 0) {
-    const validIds = new Set(currentFolders.value.map(f => f.id))
+    const validIds = new Set(subfolderList.value.map(f => f.id))
     const kept = new Set<string>()
     for (const id of expandedFolderIds.value) {
       if (validIds.has(id))
         kept.add(id)
     }
-    if (kept.size > 0) {
-      expandedFolderIds.value = kept
-      return
-    }
+    expandedFolderIds.value = kept
+    return
   }
-  expandedFolderIds.value = currentFolders.value.length > 0
-    ? new Set([currentFolders.value[0].id])
-    : new Set()
+  expandedFolderIds.value = new Set()
 }
 
 function rebuildSnapshots(preserveExpanded = false) {
@@ -346,6 +359,16 @@ function toggleExpand(folderId: string) {
   expandedFolderIds.value = next
 }
 
+function toggleAllSubfolders() {
+  if (!hasSubfolders.value)
+    return
+  if (allSubfoldersExpanded.value) {
+    expandedFolderIds.value = new Set()
+    return
+  }
+  expandedFolderIds.value = new Set(subfolderList.value.map(f => f.id))
+}
+
 function handleStartSync() {
   if (props.syncing || selectedFolderPayload.value.length === 0)
     return
@@ -449,9 +472,229 @@ onBeforeUnmount(() => {
     </section>
 
     <template v-else>
-      <!-- 同步目标 + 去重方式 + 书签组切换 + 全选/反选/取消 -->
+      <!-- 书签组切换 + 全选/反选/取消 -->
       <section class="sync-controls">
-        <!-- 同步到：网站导航/网页收藏 + 去重方式下拉框 -->
+        <!-- 选择 Chrome（或 Edge）书签组 -->
+        <div class="control-group">
+          <div class="control-label">{{ bookmarkSourceLabel }}</div>
+          <div class="segmented-track cols-3 source-segmented" role="tablist">
+            <button
+              v-for="tab in ([
+                { key: 'bookmarks-bar', label: t('sourceBookmarksBar') },
+                { key: 'other', label: t('sourceOther') },
+                { key: 'mobile', label: t('sourceMobile') },
+              ] as const)"
+              :key="tab.key"
+              type="button"
+              role="tab"
+              class="segmented-btn"
+              :class="{ active: activeSource === tab.key }"
+              :aria-selected="activeSource === tab.key"
+              :disabled="syncing"
+              @click="switchSource(tab.key)"
+            >
+              {{ tab.label }}
+            </button>
+          </div>
+        </div>
+
+        <div class="bulk-action-row">
+          <div class="bulk-btns">
+            <button
+              type="button"
+              class="bulk-text-btn"
+              :disabled="allSelectableIds.length === 0 || selectedItemCount === allSelectableIds.length"
+              @click="handleSelectAll"
+            >
+              {{ t('selectAllShort') }}
+            </button>
+            <span class="bulk-sep" aria-hidden="true">|</span>
+            <button
+              type="button"
+              class="bulk-text-btn"
+              :disabled="allSelectableIds.length === 0"
+              @click="handleInvertSelection"
+            >
+              {{ t('invertSelectShort') }}
+            </button>
+            <span class="bulk-sep" aria-hidden="true">|</span>
+            <button
+              type="button"
+              class="bulk-text-btn"
+              :disabled="selectedItemCount === 0"
+              @click="handleClearSelection"
+            >
+              {{ t('clearSelectShort') }}
+            </button>
+          </div>
+          <div class="bulk-right">
+            <span class="selected-counter tabular">
+              <template v-if="totalDuplicateCount > 0">
+                {{ t('selectedWithDup', { count: selectedItemCount, dup: totalDuplicateCount }) }}
+              </template>
+              <template v-else>
+                {{ t('selectedCount', { count: selectedItemCount }) }}
+              </template>
+            </span>
+            <button
+              type="button"
+              class="subfolders-toggle-btn"
+              :disabled="!hasSubfolders"
+              :aria-expanded="hasSubfolders ? allSubfoldersExpanded : false"
+              :aria-label="hasSubfolders ? (allSubfoldersExpanded ? t('collapseSubfolders') : t('expandSubfolders')) : t('noSubfolders')"
+              :title="hasSubfolders ? (allSubfoldersExpanded ? t('collapseSubfolders') : t('expandSubfolders')) : t('noSubfolders')"
+              @click="toggleAllSubfolders"
+            >
+              <svg
+                class="expand-chevron"
+                :class="{ rotated: allSubfoldersExpanded }"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.9"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <polyline points="6 9 12 15 18 9" />
+              </svg>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 根目录书签直接展示；子目录显示为折叠标题行（默认收起） -->
+      <section class="folder-list">
+        <div v-if="scanning" class="list-skeleton">
+          <div class="skeleton-line" />
+          <div class="skeleton-line" />
+          <div class="skeleton-line" />
+        </div>
+
+        <div v-else-if="displayFolders.length === 0" class="empty-source">
+          {{ t('emptySource') }}
+        </div>
+
+        <div
+          v-for="folder in displayFolders"
+          v-else
+          :key="folder.id"
+          class="folder-item"
+          :class="{
+            'is-folder-disabled': folderCheckState(folder) === 'disabled',
+            'is-root-loose': folder.isRootLoose,
+          }"
+        >
+          <div v-if="!folder.isRootLoose" class="folder-main-row">
+            <button
+              type="button"
+              class="folder-check-btn"
+              :disabled="folderCheckState(folder) === 'disabled'"
+              :aria-label="folder.title"
+              @click="toggleFolder(folder)"
+            >
+              <span class="checkbox-box" :class="folderCheckState(folder)">
+                <svg v-if="folderCheckState(folder) === 'all'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="20 6 9 17 4 12" />
+                </svg>
+                <svg v-else-if="folderCheckState(folder) === 'partial'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round">
+                  <line x1="6" y1="12" x2="18" y2="12" />
+                </svg>
+              </span>
+            </button>
+
+            <button type="button" class="folder-summary-btn" @click="toggleExpand(folder.id)">
+              <span class="folder-info">
+                <span class="folder-name-row">
+                  <span class="folder-name">{{ folder.title }}</span>
+                  <span v-if="folderCheckState(folder) === 'disabled'" class="dup-pill">{{ t('folderAllDuplicate') }}</span>
+                  <span v-else class="folder-ratio tabular">
+                    {{ folderSelectedCount(folder) }}/{{ folderSelectableItems(folder).length }}
+                  </span>
+                </span>
+                <span class="folder-sub">
+                  <template v-if="folder.mergedSubfolders.length > 0">
+                    {{ t('folderCountMerged', { count: folder.items.length, sub: folder.mergedSubfolders.length }) }}
+                  </template>
+                  <template v-else>
+                    {{ t('folderCountOnly', { count: folder.items.length }) }}
+                  </template>
+                </span>
+              </span>
+
+              <svg
+                class="expand-chevron"
+                :class="{ rotated: expandedFolderIds.has(folder.id) }"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.9"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <polyline points="6 9 12 15 18 9" />
+              </svg>
+            </button>
+          </div>
+
+          <!-- 根目录散落书签直接展示；子目录点击后展开逐条记录列表 -->
+          <div
+            v-if="folder.isRootLoose || expandedFolderIds.has(folder.id)"
+            class="records-card"
+            :class="{ 'is-flat': folder.isRootLoose }"
+          >
+            <button
+              v-for="item in folder.items"
+              :key="item.id"
+              type="button"
+              class="record-row"
+              :class="{ 'is-dup': item.isDuplicate }"
+              :disabled="item.isDuplicate"
+              :title="`${item.title}\n${item.url}`"
+              @click="toggleSingleItem(item.id, item.isDuplicate)"
+            >
+              <span
+                class="checkbox-box sm"
+                :class="item.isDuplicate ? 'disabled' : (selectedItemIds.has(item.id) ? 'all' : 'none')"
+              >
+                <svg v-if="!item.isDuplicate && selectedItemIds.has(item.id)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="20 6 9 17 4 12" />
+                </svg>
+              </span>
+
+              <span class="record-icon-box" aria-hidden="true">
+                <img
+                  v-if="getBookmarkFaviconUrl(item.url) && !failedIconIds.has(item.id)"
+                  :src="getBookmarkFaviconUrl(item.url)"
+                  alt=""
+                  class="record-favicon"
+                  loading="lazy"
+                  @error="markIconFailed(item.id)"
+                />
+                <span
+                  v-else
+                  class="record-text-glyph"
+                  :style="{ backgroundColor: getFallbackGlyph(item.title, item.url).backgroundColor }"
+                >
+                  {{ getFallbackGlyph(item.title, item.url).text }}
+                </span>
+              </span>
+
+              <span class="record-inline">
+                <span class="record-title">{{ item.title }}</span>
+                <span class="record-domain tabular">{{ getRecordAddressLabel(item) }}</span>
+              </span>
+
+              <span v-if="item.isDuplicate" class="dup-pill">{{ t('itemDuplicateBadge') }}</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <div class="sync-inset-divider" aria-hidden="true" />
+
+      <!-- 同步到：网站导航/网页收藏 + 去重方式下拉框（置底紧邻操作按钮，与快捷添加一致） -->
+      <section class="sync-target-controls">
         <div class="control-group">
           <div class="control-label">{{ t('syncTargetLabel') }}</div>
           <div class="target-dedup-row">
@@ -534,193 +777,6 @@ onBeforeUnmount(() => {
             </div>
           </div>
         </div>
-
-        <!-- 选择 Chrome（或 Edge）书签组 -->
-        <div class="control-group">
-          <div class="control-label">{{ bookmarkSourceLabel }}</div>
-          <div class="segmented-track cols-3 source-segmented" role="tablist">
-            <button
-              v-for="tab in ([
-                { key: 'bookmarks-bar', label: t('sourceBookmarksBar') },
-                { key: 'other', label: t('sourceOther') },
-                { key: 'mobile', label: t('sourceMobile') },
-              ] as const)"
-              :key="tab.key"
-              type="button"
-              role="tab"
-              class="segmented-btn"
-              :class="{ active: activeSource === tab.key }"
-              :aria-selected="activeSource === tab.key"
-              :disabled="syncing"
-              @click="switchSource(tab.key)"
-            >
-              {{ tab.label }}
-            </button>
-          </div>
-        </div>
-
-        <div class="bulk-action-row">
-          <div class="bulk-btns">
-            <button
-              type="button"
-              class="bulk-text-btn"
-              :disabled="allSelectableIds.length === 0 || selectedItemCount === allSelectableIds.length"
-              @click="handleSelectAll"
-            >
-              {{ t('selectAllShort') }}
-            </button>
-            <span class="bulk-sep" aria-hidden="true">|</span>
-            <button
-              type="button"
-              class="bulk-text-btn"
-              :disabled="allSelectableIds.length === 0"
-              @click="handleInvertSelection"
-            >
-              {{ t('invertSelectShort') }}
-            </button>
-            <span class="bulk-sep" aria-hidden="true">|</span>
-            <button
-              type="button"
-              class="bulk-text-btn"
-              :disabled="selectedItemCount === 0"
-              @click="handleClearSelection"
-            >
-              {{ t('clearSelectShort') }}
-            </button>
-          </div>
-          <span class="selected-counter tabular">
-            <template v-if="totalDuplicateCount > 0">
-              {{ t('selectedWithDup', { count: selectedItemCount, dup: totalDuplicateCount }) }}
-            </template>
-            <template v-else>
-              {{ t('selectedCount', { count: selectedItemCount }) }}
-            </template>
-          </span>
-        </div>
-      </section>
-
-      <!-- 一级目录与逐条记录勾选列表 -->
-      <section class="folder-list">
-        <div v-if="scanning" class="list-skeleton">
-          <div class="skeleton-line" />
-          <div class="skeleton-line" />
-          <div class="skeleton-line" />
-        </div>
-
-        <div v-else-if="currentFolders.length === 0" class="empty-source">
-          {{ t('emptySource') }}
-        </div>
-
-        <div
-          v-for="folder in currentFolders"
-          v-else
-          :key="folder.id"
-          class="folder-item"
-          :class="{ 'is-folder-disabled': folderCheckState(folder) === 'disabled' }"
-        >
-          <div class="folder-main-row">
-            <button
-              type="button"
-              class="folder-check-btn"
-              :disabled="folderCheckState(folder) === 'disabled'"
-              :aria-label="folder.title"
-              @click="toggleFolder(folder)"
-            >
-              <span class="checkbox-box" :class="folderCheckState(folder)">
-                <svg v-if="folderCheckState(folder) === 'all'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
-                  <polyline points="20 6 9 17 4 12" />
-                </svg>
-                <svg v-else-if="folderCheckState(folder) === 'partial'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round">
-                  <line x1="6" y1="12" x2="18" y2="12" />
-                </svg>
-              </span>
-            </button>
-
-            <button type="button" class="folder-summary-btn" @click="toggleExpand(folder.id)">
-              <span class="folder-info">
-                <span class="folder-name-row">
-                  <span class="folder-name">{{ folder.title }}</span>
-                  <span v-if="folderCheckState(folder) === 'disabled'" class="dup-pill">{{ t('folderAllDuplicate') }}</span>
-                  <span v-else class="folder-ratio tabular">
-                    {{ folderSelectedCount(folder) }}/{{ folderSelectableItems(folder).length }}
-                  </span>
-                </span>
-                <span class="folder-sub">
-                  <template v-if="folder.isRootLoose">
-                    {{ t('folderCountOnly', { count: folder.items.length }) }} · {{ t('rootLooseSubtitle') }}
-                  </template>
-                  <template v-else-if="folder.mergedSubfolders.length > 0">
-                    {{ t('folderCountMerged', { count: folder.items.length, sub: folder.mergedSubfolders.length }) }}
-                  </template>
-                  <template v-else>
-                    {{ t('folderCountOnly', { count: folder.items.length }) }}
-                  </template>
-                </span>
-              </span>
-
-              <svg
-                class="expand-chevron"
-                :class="{ rotated: expandedFolderIds.has(folder.id) }"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.9"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              >
-                <polyline points="6 9 12 15 18 9" />
-              </svg>
-            </button>
-          </div>
-
-          <!-- 展开后的逐条记录列表：顶格左右对齐、带网站图标、单行「名称 域名(更小字体)」 -->
-          <div v-if="expandedFolderIds.has(folder.id)" class="records-card">
-            <button
-              v-for="item in folder.items"
-              :key="item.id"
-              type="button"
-              class="record-row"
-              :class="{ 'is-dup': item.isDuplicate }"
-              :disabled="item.isDuplicate"
-              :title="`${item.title}\n${item.url}`"
-              @click="toggleSingleItem(item.id, item.isDuplicate)"
-            >
-              <span
-                class="checkbox-box sm"
-                :class="item.isDuplicate ? 'disabled' : (selectedItemIds.has(item.id) ? 'all' : 'none')"
-              >
-                <svg v-if="!item.isDuplicate && selectedItemIds.has(item.id)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
-                  <polyline points="20 6 9 17 4 12" />
-                </svg>
-              </span>
-
-              <span class="record-icon-box" aria-hidden="true">
-                <img
-                  v-if="getBookmarkFaviconUrl(item.url) && !failedIconIds.has(item.id)"
-                  :src="getBookmarkFaviconUrl(item.url)"
-                  alt=""
-                  class="record-favicon"
-                  loading="lazy"
-                  @error="markIconFailed(item.id)"
-                />
-                <span
-                  v-else
-                  class="record-text-glyph"
-                  :style="{ backgroundColor: getFallbackGlyph(item.title, item.url).backgroundColor }"
-                >
-                  {{ getFallbackGlyph(item.title, item.url).text }}
-                </span>
-              </span>
-
-              <span class="record-inline">
-                <span class="record-title">{{ item.title }}</span>
-                <span class="record-domain tabular">{{ getRecordAddressLabel(item) }}</span>
-              </span>
-
-              <span v-if="item.isDuplicate" class="dup-pill">{{ t('itemDuplicateBadge') }}</span>
-            </button>
-          </div>
-        </div>
       </section>
 
       <!-- 底部吸底主按钮 -->
@@ -782,10 +838,21 @@ onBeforeUnmount(() => {
 
 .sync-controls {
   padding: 12px 16px 10px;
-  border-bottom: 1px solid var(--sp-border);
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+.sync-inset-divider {
+  height: 1px;
+  margin: 0 16px;
+  background-color: var(--sp-border);
+  flex-shrink: 0;
+}
+
+.sync-target-controls {
+  padding: 12px 16px;
+  background-color: var(--sp-surface);
 }
 
 .control-group {
@@ -897,7 +964,7 @@ onBeforeUnmount(() => {
 
 .dedup-dropdown {
   position: absolute;
-  top: calc(100% + 4px);
+  bottom: calc(100% + 5px);
   right: 0;
   min-width: 100%;
   z-index: 40;
@@ -980,10 +1047,48 @@ onBeforeUnmount(() => {
   color: var(--sp-border-strong);
 }
 
+.bulk-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
 .selected-counter {
   font-size: 12px;
   color: var(--sp-ink-secondary);
   white-space: nowrap;
+}
+
+.subfolders-toggle-btn {
+  width: 22px;
+  height: 22px;
+  margin-right: -3px;
+  border-radius: var(--sp-ui-radius-xs);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--sp-accent);
+  transition:
+    background-color var(--sp-dur-fast) var(--sp-ease),
+    color var(--sp-dur-fast) var(--sp-ease),
+    opacity var(--sp-dur-fast) var(--sp-ease);
+}
+
+.subfolders-toggle-btn:hover:not(:disabled) {
+  color: var(--sp-accent-hover);
+  background-color: var(--sp-accent-tint);
+}
+
+.subfolders-toggle-btn:disabled {
+  color: var(--sp-ink-muted);
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.subfolders-toggle-btn .expand-chevron {
+  color: currentColor;
 }
 
 .checkbox-box {
@@ -1052,7 +1157,12 @@ onBeforeUnmount(() => {
 
 .folder-item {
   border-bottom: 1px solid var(--sp-border);
-  padding: 12px 16px;
+  margin: 0 16px;
+  padding: 12px 0;
+}
+
+.folder-item:first-child {
+  padding-top: 0;
 }
 
 .folder-item:last-child {
@@ -1145,6 +1255,10 @@ onBeforeUnmount(() => {
   background-color: var(--sp-subtle);
   border: 1px solid var(--sp-border);
   overflow: hidden;
+}
+
+.records-card.is-flat {
+  margin-top: 0;
 }
 
 .record-row {

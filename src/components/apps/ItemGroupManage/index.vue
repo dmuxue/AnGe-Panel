@@ -525,12 +525,13 @@ onMounted(() => {
                 size="tiny"
                 type="primary"
                 :loading="savingEdit"
+                :aria-label="$t('common.save')"
+                :title="$t('common.save')"
                 @click="handleSaveEdit(item)"
               >
                 <template #icon>
                   <SvgIcon icon="lucide:save" />
                 </template>
-                {{ $t('common.save') }}
               </NButton>
               <NButton
                 size="tiny"
@@ -660,12 +661,13 @@ onMounted(() => {
             size="tiny"
             type="primary"
             :loading="savingDraft"
+            :aria-label="$t('common.save')"
+            :title="$t('common.save')"
             @click="handleSaveDraft"
           >
             <template #icon>
               <SvgIcon icon="lucide:save" />
             </template>
-            {{ $t('common.save') }}
           </NButton>
           <NButton
             size="tiny"
