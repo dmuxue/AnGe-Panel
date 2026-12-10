@@ -1628,6 +1628,7 @@ onBeforeUnmount(() => {
   max-height: min(calc(100dvh - 180px), 680px);
   overflow-y: auto;
   overflow-x: hidden;
+  scrollbar-gutter: stable;
   margin-right: -6px;
   padding: 2px 6px 2px 0;
   overscroll-behavior: contain;

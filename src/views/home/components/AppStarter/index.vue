@@ -360,6 +360,15 @@ onUnmounted(() => {
   flex-direction: column;
   gap: 4px;
   overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+@supports selector(::-webkit-scrollbar) {
+  @media (hover: hover), (any-pointer: fine) {
+    .sp-starter-nav {
+      margin-right: calc(var(--sp-scrollbar-width, 10px) * -1);
+    }
+  }
 }
 
 .sp-nav-item {
@@ -522,6 +531,7 @@ onUnmounted(() => {
   min-width: 0;
   height: 100%;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   padding: 16px 16px 0;
   background-color: transparent;
   box-sizing: border-box;

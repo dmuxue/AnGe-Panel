@@ -28,7 +28,7 @@ const effectivePanelSlogan = computed(() =>
   sanitizeSloganText(appStore.panelSlogan, PANEL_SLOGAN_MAX_LENGTH) || t('apps.about.slogan'),
 )
 
-const versionName = ref('2.50')
+const versionName = ref('2.51')
 const runtimeEnv = ref('')
 const osRelease = ref('')
 const archLabel = ref('')
@@ -866,6 +866,7 @@ onUnmounted(() => {
 .sp-update-notes-box {
   max-height: 240px;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   padding: 10px 12px;
   border-radius: var(--sp-ui-radius-sm);
   border: 1px solid var(--sp-border);

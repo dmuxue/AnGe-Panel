@@ -1050,6 +1050,7 @@ watch(() => props.visible, (newValue) => {
   min-height: 356px;
   max-height: min(68dvh, 600px);
   overflow-y: auto;
+  scrollbar-gutter: stable;
   margin-right: -6px;
   padding-right: 6px;
 }

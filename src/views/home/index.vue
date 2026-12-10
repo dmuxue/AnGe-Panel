@@ -5928,6 +5928,7 @@ onUnmounted(() => {
   max-height: 540px;
   overflow-y: auto;
   overflow-x: hidden;
+  scrollbar-gutter: stable;
 }
 
 .sp-webpage-row {
@@ -6893,44 +6894,6 @@ onUnmounted(() => {
   max-height: min(62vh, 360px);
   max-height: min(62dvh, 360px);
   overflow-y: auto;
-}
-
-/* 滚动条统一视觉（标准 scrollbar-color 优先，保持 auto 宽度确保滑块可操作，旧版 WebKit 回退隔离至 @supports 避免冲突） */
-:global(.show-native-scrollbar) {
-  scrollbar-width: auto;
-  scrollbar-color: var(--sp-scrollbar-thumb) transparent;
-}
-
-@supports not (scrollbar-color: auto) {
-  :global(.show-native-scrollbar::-webkit-scrollbar) {
-    width: 10px;
-  }
-
-  :global(.show-native-scrollbar::-webkit-scrollbar-track) {
-    background: transparent;
-  }
-
-  :global(.show-native-scrollbar::-webkit-scrollbar-thumb) {
-    background: var(--sp-scrollbar-thumb);
-    border-radius: var(--sp-ui-radius-pill);
-    border: 2px solid transparent;
-    background-clip: content-box;
-  }
-
-  :global(.show-native-scrollbar::-webkit-scrollbar-thumb:hover) {
-    background: var(--sp-scrollbar-thumb-hover);
-    background-clip: content-box;
-  }
-}
-
-:global(.hide-native-scrollbar) {
-  scrollbar-width: none;
-}
-
-@supports not (scrollbar-width: none) {
-  :global(.hide-native-scrollbar::-webkit-scrollbar) {
-    width: 0;
-    height: 0;
-  }
+  scrollbar-gutter: stable;
 }
 </style>
